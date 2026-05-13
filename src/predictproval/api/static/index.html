@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PredictProVal — Valorant Match Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- Header -->
+    <header>
+      <h1>PredictProVal</h1>
+      <p>Valorant Pre-Match Win Probability Predictor</p>
+      <div class="status-bar">
+        <div class="stat"><span class="dot" id="model-dot"></span><span id="model-label">Checking…</span></div>
+        <div class="stat" id="stat-teams">— Teams</div>
+        <div class="stat" id="stat-matches">— Matches</div>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-predict">Predict</button>
+      <button class="tab-btn" data-tab="tab-matches">Recent Matches</button>
+      <button class="tab-btn" data-tab="tab-teams">Teams</button>
+    </div>
+
+    <!-- ─── Predict Tab ─────────────────────────────────────────────── -->
+    <div id="tab-predict" class="tab-content active">
+      <div class="predict-card">
+        <form id="predict-form">
+          <div class="matchup-grid">
+            <div class="team-select">
+              <label for="team-a">Team A</label>
+              <select id="team-a" required>
+                <option value="">Loading…</option>
+              </select>
+            </div>
+            <div class="vs-badge">VS</div>
+            <div class="team-select">
+              <label for="team-b">Team B</label>
+              <select id="team-b" required>
+                <option value="">Loading…</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="options-row">
+            <div>
+              <label for="map-select">Map</label>
+              <select id="map-select" required>
+                <option value="">Loading…</option>
+              </select>
+            </div>
+            <div>
+              <label for="event-tier">Event Tier</label>
+              <select id="event-tier">
+                <option value="vct_international">VCT International</option>
+                <option value="vct_challengers">VCT Challengers</option>
+                <option value="game_changers">Game Changers</option>
+                <option value="tier3">Tier 3</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="predict-btn" id="predict-btn">Predict Winner</button>
+        </form>
+
+        <div id="error-msg" class="error-msg" style="display:none"></div>
+
+        <!-- Result -->
+        <div id="result-panel" class="result-panel">
+          <div class="result-header">Prediction Result</div>
+
+          <div class="prob-bars">
+            <div class="prob-side team-a" id="prob-side-a">
+              <div class="team-name" id="res-team-a-name">—</div>
+              <div class="prob-value" id="res-prob-a">—</div>
+            </div>
+            <div class="prob-side team-b" id="prob-side-b">
+              <div class="team-name" id="res-team-b-name">—</div>
+              <div class="prob-value" id="res-prob-b">—</div>
+            </div>
+          </div>
+
+          <div class="prob-bar-track">
+            <div class="prob-bar-fill-a" id="bar-fill-a" style="width:50%"></div>
+            <div class="prob-bar-fill-b" id="bar-fill-b" style="width:50%"></div>
+          </div>
+
+          <div class="confidence-label">
+            <span id="res-map">—</span> · Confidence: <span id="res-confidence">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── Matches Tab ─────────────────────────────────────────────── -->
+    <div id="tab-matches" class="tab-content">
+      <div class="table-card">
+        <h2>Recent Matches</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Team A</th>
+              <th>Score</th>
+              <th>Team B</th>
+              <th>Format</th>
+              <th>Event</th>
+            </tr>
+          </thead>
+          <tbody id="matches-body">
+            <tr><td colspan="6" class="empty">Switch to this tab to load data.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ─── Teams Tab ───────────────────────────────────────────────── -->
+    <div id="tab-teams" class="tab-content">
+      <div class="table-card">
+        <h2>Teams</h2>
+        <div id="teams-container" style="padding: 1.25rem;">
+          <div class="empty">Switch to this tab to load data.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

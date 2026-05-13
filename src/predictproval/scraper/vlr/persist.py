@@ -64,10 +64,22 @@ async def _get_or_create_player(session: AsyncSession, name: str, vlr_url: str) 
     return player
 
 
+# VLR.gg uses different names/codenames for some agents
+_AGENT_ALIASES: dict[str, str] = {
+    "kayo": "KAY/O",
+    "kay/o": "KAY/O",
+    "nano": "Neon",
+    "sprinter": "Neon",
+    "stealth": "Yoru",
+}
+
+
 async def _get_agent_by_name(session: AsyncSession, name: str) -> Agent | None:
-    """Look up an agent by name (case-insensitive)."""
+    """Look up an agent by name (case-insensitive), resolving VLR.gg aliases."""
+    normalised = name.strip()
+    canonical = _AGENT_ALIASES.get(normalised.lower(), normalised)
     result = await session.execute(
-        select(Agent).where(Agent.name.ilike(name.strip()))
+        select(Agent).where(Agent.name.ilike(canonical))
     )
     return result.scalar_one_or_none()
 

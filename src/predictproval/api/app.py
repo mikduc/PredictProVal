@@ -7,8 +7,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, func as sa_func
 
 from predictproval.db.models import Map, Match, Team
 from predictproval.db.session import get_session
@@ -17,6 +18,7 @@ from predictproval.models.catboost_model import ALL_FEATURES, load_model
 logger = logging.getLogger(__name__)
 
 MODEL_PATH = Path("models/catboost_best.cbm")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 _model = None
 
 
@@ -71,6 +73,25 @@ class HealthResponse(BaseModel):
     model_loaded: bool
 
 
+class MapSummary(BaseModel):
+    map_id: int
+    name: str
+    is_active: bool
+
+
+class MatchSummary(BaseModel):
+    match_id: int
+    vlr_match_id: int
+    team_a_name: str
+    team_b_name: str
+    score_a: int
+    score_b: int
+    winner_name: str | None
+    best_of: int
+    match_date: str
+    event_name: str | None
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 
@@ -90,6 +111,57 @@ async def list_teams():
             )
             for t in teams
         ]
+
+
+@app.get("/maps", response_model=list[MapSummary])
+async def list_maps():
+    async with get_session() as session:
+        result = await session.execute(
+            select(Map).where(Map.is_active.is_(True)).order_by(Map.name)
+        )
+        maps = result.scalars().all()
+        return [
+            MapSummary(map_id=m.map_id, name=m.name, is_active=m.is_active)
+            for m in maps
+        ]
+
+
+@app.get("/matches/recent", response_model=list[MatchSummary])
+async def recent_matches(limit: int = 20):
+    limit = min(limit, 100)
+    async with get_session() as session:
+        result = await session.execute(
+            select(Match)
+            .order_by(Match.match_date.desc())
+            .limit(limit)
+        )
+        matches = result.scalars().all()
+        summaries = []
+        for m in matches:
+            await session.refresh(m, ["team_a", "team_b", "winner", "event"])
+            summaries.append(
+                MatchSummary(
+                    match_id=m.match_id,
+                    vlr_match_id=m.vlr_match_id,
+                    team_a_name=m.team_a.name,
+                    team_b_name=m.team_b.name,
+                    score_a=m.score_a,
+                    score_b=m.score_b,
+                    winner_name=m.winner.name if m.winner else None,
+                    best_of=m.best_of,
+                    match_date=m.match_date.isoformat(),
+                    event_name=m.event.name if m.event else None,
+                )
+            )
+        return summaries
+
+
+@app.get("/stats")
+async def stats():
+    async with get_session() as session:
+        team_count = (await session.execute(select(sa_func.count(Team.team_id)))).scalar() or 0
+        match_count = (await session.execute(select(sa_func.count(Match.match_id)))).scalar() or 0
+        return {"teams": team_count, "matches": match_count, "model_loaded": _model is not None}
 
 
 @app.post("/predict", response_model=PredictResponse)
@@ -217,3 +289,9 @@ async def predict(req: PredictRequest):
         win_prob_b=round(win_prob_b, 4),
         confidence=round(confidence, 4),
     )
+
+
+# ── Static files (web UI) ────────────────────────────────────────────────────
+
+if STATIC_DIR.exists():
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

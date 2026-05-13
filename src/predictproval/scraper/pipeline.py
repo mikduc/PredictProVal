@@ -12,7 +12,6 @@ from predictproval.db.seed import seed_reference_data
 from predictproval.db.session import get_session
 from predictproval.scraper.client import ScraperClient, VLR_BASE
 from predictproval.scraper.vlr.match_detail import scrape_match_detail
-from predictproval.scraper.vlr.match_list import scrape_match_list
 from predictproval.scraper.vlr.persist import persist_match
 
 logger = logging.getLogger(__name__)
@@ -44,9 +43,9 @@ async def update_progress(source: str, page: int) -> None:
 async def run_vlr_pipeline(max_pages: int | None = None) -> dict[str, int]:
     """Run the full VLR.gg scraping pipeline.
 
-    1. Seed reference data (agents, maps)
-    2. Scrape match list pages
-    3. For each match, scrape detail page and persist
+    Interleaves match-list and detail scraping page by page so that the
+    database and progress checkpoint are updated after every page rather
+    than only at the end.
 
     Returns summary stats.
     """
@@ -58,36 +57,58 @@ async def run_vlr_pipeline(max_pages: int | None = None) -> dict[str, int]:
 
     # Get resume point
     start_page = (await get_progress("vlr_matches")) + 1
+    page = start_page
 
     async with ScraperClient(VLR_BASE) as client:
-        # Phase 1: get match list
-        match_items = await scrape_match_list(client, start_page=start_page, max_pages=max_pages)
-        stats["matches_found"] = len(match_items)
+        while True:
+            if max_pages is not None and stats["pages_scraped"] >= max_pages:
+                break
 
-        # Phase 2: scrape each match detail and persist
-        for item in match_items:
-            detail = await scrape_match_detail(
-                client,
-                match_url=item.match_url,
-                vlr_match_id=item.vlr_match_id,
-            )
-
-            if detail is None:
-                stats["errors"] += 1
-                continue
-
+            # Scrape one page of match listings
+            path = f"/matches/results/?page={page}"
+            logger.info("Scraping match list page %d", page)
             try:
-                async with get_session() as session:
-                    match = await persist_match(session, detail)
-                    if match:
-                        stats["matches_persisted"] += 1
-            except Exception:
-                logger.exception("Failed to persist match %d", item.vlr_match_id)
-                stats["errors"] += 1
+                html = await client.get(path)
+            except RuntimeError:
+                logger.error("Failed to fetch page %d after retries — stopping", page)
+                break
 
-    # Update progress checkpoint
-    if max_pages:
-        await update_progress("vlr_matches", start_page + (max_pages - 1))
+            from predictproval.scraper.parsers import parse_match_list
+            items = parse_match_list(html)
+            if not items:
+                logger.info("No matches on page %d — scraping complete", page)
+                break
+
+            stats["matches_found"] += len(items)
+            logger.info("Page %d: %d matches found", page, len(items))
+
+            # Scrape detail + persist for every match on this page
+            for item in items:
+                detail = await scrape_match_detail(
+                    client,
+                    match_url=item.match_url,
+                    vlr_match_id=item.vlr_match_id,
+                )
+                if detail is None:
+                    stats["errors"] += 1
+                    continue
+                try:
+                    async with get_session() as session:
+                        match = await persist_match(session, detail)
+                        if match:
+                            stats["matches_persisted"] += 1
+                except Exception:
+                    logger.exception("Failed to persist match %d", item.vlr_match_id)
+                    stats["errors"] += 1
+
+            stats["pages_scraped"] += 1
+            # Checkpoint after every page so status is always current
+            await update_progress("vlr_matches", page)
+            logger.info(
+                "Progress: page %d done | persisted %d matches total",
+                page, stats["matches_persisted"],
+            )
+            page += 1
 
     return stats
 

@@ -36,6 +36,7 @@ AGENTS: list[tuple[str, AgentRole]] = [
     ("Chamber", AgentRole.sentinel),
     ("Deadlock", AgentRole.sentinel),
     ("Vyse", AgentRole.sentinel),
+    ("Veto", AgentRole.sentinel),
 ]
 
 MAPS: list[tuple[str, bool]] = [
